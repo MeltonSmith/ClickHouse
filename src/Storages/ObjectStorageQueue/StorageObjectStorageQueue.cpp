@@ -1401,11 +1401,18 @@ void StorageObjectStorageQueue::commit(
 
     PartitionLastProcessedFileInfoMap last_processed_file_per_partition;
     auto created_nodes = std::make_shared<LastProcessedFileInfoMap>();
+    /// The failure belongs to the whole INSERT, not to one of its sources,
+    /// so count the files read to the end over all sources.
+    size_t batch_processed_count = 0;
+    for (const auto & source : sources)
+        batch_processed_count += source->getFullyReadFilesCount();
+
     for (auto & source : sources)
     {
         source->prepareCommitRequests(
             requests, insert_succeeded, successful_objects,
-            last_processed_file_per_partition, created_nodes, exception_message, error_code);
+            last_processed_file_per_partition, created_nodes, exception_message, error_code,
+            batch_processed_count);
     }
 
     // Use partition-based processing for both HIVE and REGEX modes

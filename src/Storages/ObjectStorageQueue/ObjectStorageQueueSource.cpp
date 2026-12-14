@@ -1534,7 +1534,8 @@ void ObjectStorageQueueSource::prepareCommitRequests(
     PartitionLastProcessedFileInfoMap & file_map,
     LastProcessedFileInfoMapPtr created_nodes,
     const std::string & exception_message,
-    int error_code)
+    int error_code,
+    std::optional<size_t> batch_processed_count)
 {
     if (processed_files.empty())
         return;
@@ -1588,13 +1589,11 @@ void ObjectStorageQueueSource::prepareCommitRequests(
     /// If the batch had multiple files, don't reduce retry counts:
     /// the failure may have been caused by just one bad file.
     /// The batch will be halved on the next iteration until the bad file is alone.
+    /// The failure belongs to the whole INSERT, which can have several sources,
+    /// so the files are counted over all of them.
     size_t processed_count = 0;
     if (!insert_succeeded && reduce_retry_count)
-    {
-        for (const auto & [file_state, file_metadata_, exception_during_read_, exception_during_read_code_, last_modified_] : processed_files)
-            if (file_state == FileState::Processed)
-                ++processed_count;
-    }
+        processed_count = batch_processed_count.value_or(getFullyReadFilesCount());
 
     for (size_t i = 0; i < processed_files.size(); ++i)
     {
@@ -1687,6 +1686,17 @@ void ObjectStorageQueueSource::prepareCommitRequests(
             }
         }
     }
+}
+
+size_t ObjectStorageQueueSource::getFullyReadFilesCount() const
+{
+    size_t count = 0;
+    for (const auto & file : processed_files)
+    {
+        if (file.state == FileState::Processed)
+            ++count;
+    }
+    return count;
 }
 
 void ObjectStorageQueueSource::preparePartitionProcessedRequests(

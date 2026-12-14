@@ -11,6 +11,8 @@
 #include <Common/Stopwatch.h>
 #include <Common/ZooKeeper/ZooKeeper.h>
 
+#include <optional>
+
 
 namespace Poco { class Logger; }
 
@@ -219,6 +221,8 @@ public:
 
     /// Commit files after insertion into storage finished.
     /// `success` defines whether insertion was successful or not.
+    /// `batch_processed_count` is the number of files read to the end over all sources of the failed INSERT.
+    /// If it is not set (direct SELECT), only the files of this source are counted.
     void prepareCommitRequests(
         Coordination::Requests & requests,
         bool insert_succeeded,
@@ -226,7 +230,11 @@ public:
         PartitionLastProcessedFileInfoMap & file_map,
         LastProcessedFileInfoMapPtr created_nodes = nullptr,
         const std::string & exception_message = {},
-        int error_code = 0);
+        int error_code = 0,
+        std::optional<size_t> batch_processed_count = std::nullopt);
+
+    /// Number of files of this source that were read to the end.
+    size_t getFullyReadFilesCount() const;
 
     static void preparePartitionProcessedRequests(
         Coordination::Requests & requests,
